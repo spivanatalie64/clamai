@@ -75,6 +75,29 @@ model name `clam`, see the procedure doc for the fine-tune plan),
 `openai` (any OpenAI-compatible endpoint), `mock` (deterministic
 stand-in used by the test batteries).
 
+## The stack
+
+- **Rust** -- the harness core (`rust/`). Memory safety lives here:
+  vault handling, session lifecycle, audit, merge policy, the CLI.
+- **C** -- `libclamcore` (`native/`), a tiny auditable FFI library:
+  SHA-256 (vault integrity), FNV fingerprints, bounded
+  case-insensitive phrase matching, zero-width counting, and a
+  guaranteed memory wipe for solve sessions. It allocates nothing,
+  owns nothing, does no I/O -- Rust owns every buffer that crosses
+  the boundary. C tests: 11/11, including the FIPS SHA-256 vectors.
+  Rust tests: 5/5, including the Lua sandbox and unlock-gate tests.
+- **Lua** -- the scripting language (`scripts/`). `signatures.lua`
+  is the vault index, `playbooks.lua` is containment policy.
+  Loaded in a sandboxed Lua state (no io / os / package / debug):
+  signature updates are data, shipped without a recompile -- the
+  ClamAV "daily" model, but scriptable.
+- The Python code (`clamai/`, `clamaiscan`) is the v0.1/v0.2
+  reference prototype the Rust core was ported from. It stays for
+  readability; the Rust core is the real harness going forward.
+
+Website: https://clamai.nataliespiva.us (Cloudflare Pages project
+`clamai`, source in `website/`).
+
 ## Layout
 
 - `clamai/engine.py` -- Layer 1 rules scanner
@@ -90,7 +113,8 @@ stand-in used by the test batteries).
 
 ## Status
 
-v0.3, 2026-12-18. Idea, name, and First Law: Natalie.
+v0.4, 2026-12-18. Idea, name, and First Law: Natalie.
+Repo: https://github.com/spivanatalie64/clamai (her personal account).
 The Clam fine-tune itself (small local base, procedure dataset) is
 the next step -- the harness, vault, and session machinery it will
 run inside are built and tested now, with the mock backend standing
