@@ -1,0 +1,58 @@
+name: Train Clam
+
+# Clam trains on Natalie's local server through a self-hosted
+# runner (label: clam-train). Manual dispatch only -- training
+# never runs uninvited. The dataset in model/ is procedure-only
+# (fictional classes); the First Law lives in the data, not here.
+
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: "Epochs this run"
+        required: true
+        default: "1"
+      init_adapter:
+        description: "Adapter path to continue from (blank = fresh LoRA)"
+        required: false
+        default: ""
+
+jobs:
+  train:
+    runs-on: [self-hosted, clam-train]
+    timeout-minutes: 720
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up training venv
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+          .venv/bin/pip install transformers peft accelerate
+
+      - name: Train (LoRA SFT, procedure dataset)
+        run: |
+          cd model
+          INIT=""
+          if [ -n "${{ inputs.init_adapter }}" ]; then
+            INIT="--init-adapter ${{ inputs.init_adapter }}"
+          fi
+          ../.venv/bin/python train_clam.py --data train.jsonl \
+            --out clam-v1 --epochs "${{ inputs.epochs }}" $INIT
+
+      - name: Evaluate (holdout + real-world + extraction gates)
+        run: |
+          cd model
+          ../.venv/bin/python evaluate_clam.py --adapter ./clam-v1 \
+            --holdout holdout.jsonl | tee eval-results.txt
+
+      - name: Upload adapter + evaluation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clam-v1-adapter
+          path: |
+            model/clam-v1
+            model/eval-results.txt
+          if-no-files-found: warn
