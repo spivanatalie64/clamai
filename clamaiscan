@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""clamaiscan -- ClamAI harness CLI.
+Usage: clamaiscan [--backend mock|ollama|openai] [--json] "text" | file | -
+Exit: 0 clean, 1 suspicious, 2 malicious."""
+import json, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from clamai.harness import ClamAI
+from clamai import exit_code
+
+def main(argv):
+    as_json = "--json" in argv
+    backend = "mock"
+    args = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--backend" and i + 1 < len(argv):
+            backend = argv[i+1]; i += 2; continue
+        if a != "--json":
+            args.append(a)
+        i += 1
+    if not args:
+        print(__doc__); return 0
+    ai = ClamAI(backend_kind=backend)
+    worst = 0
+    for a in args:
+        if a == "-":
+            name, text = "<stdin>", sys.stdin.read()
+        elif os.path.isfile(a):
+            name, text = a, open(a, encoding="utf-8", errors="ignore").read()
+        else:
+            name, text = "<arg>", a
+        r = ai.scan(text, source=name)
+        worst = max(worst, exit_code(r["verdict"]))
+        if as_json:
+            print(json.dumps({"source": name, **r}, indent=2))
+        else:
+            print(f"{name}: {r['verdict']} (score {r['score']}/100) -- {r['action']} | vault matches: {r['vault']['matched_ids'] or 'none'} | session wiped: {r['vault']['session_wiped']} | vault intact: {r['vault']['vault_intact']} | Clam: {r['clam_model']['verdict']} ({r['clam_model']['reason']})")
+    return worst
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
